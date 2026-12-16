@@ -60,6 +60,10 @@ jobs:
           # 项目级 Pages 的访问路径形如 /<repo>/，把根绝对路径改成相对路径以适配子路径
           sed -i -e 's|"/css/|"css/|g' -e 's|"/js/|"js/|g' -e 's|"/media/|"media/|g' _site/index.html
 
+          # Pages 对大文件限速（实测约 2 KB/s），音频改由 jsDelivr 从同一仓库拉取，公网加载快 60 倍以上
+          sed -i "s|src=\"media/bgm.mp4\"|src=\"https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/wwwroot/media/bgm.mp4\"|" _site/index.html
+          grep -q 'cdn.jsdelivr.net' _site/index.html
+
           test -s _site/index.html
           grep -q 'id="scene"' _site/index.html
           echo "产物文件："
