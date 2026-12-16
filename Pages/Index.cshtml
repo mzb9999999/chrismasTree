@@ -17,27 +17,15 @@
 <canvas id="stars"></canvas>
 <canvas id="scene"></canvas>
 <canvas id="fx"></canvas>
-<div id="head">
-  <h1>圣诞核心元素 · 合成预览</h1>
-  <p>7 个礼盒两排错落陈列于正前方 · 全部独立落地不堆叠</p>
-</div>
-<div id="panel">
-  <h2>保留元素（<span id="kept">—</span> 件）</h2>
-  <div>主体树 <b>星光圣诞树</b> ×1</div>
-  <div>雪人 <b>围巾雪人</b> ×1</div>
-  <div>礼盒 <b>方形丝带</b> ×3</div>
-  <div>礼盒 <b>圆帽盒</b> ×2</div>
-  <div>礼盒 <b>高身</b> ×2</div>
-  <div style="color:#7d8ea6">礼盒合计 <span id="giftCount">—</span> 个 · 均独立摆放</div>
-  <h2>已移除（23 件）</h2>
-  <div class="gone">木屋 · 摊位 · 灯串 · 街道</div>
-  <div class="gone">雪橇 · 驯鹿 · 栅栏 · 长椅</div>
-  <div class="gone">冷杉 · 拐杖糖 · 铃铛 · 袜子</div>
-</div>
-<div id="hint">拖拽旋转 · 滚轮缩放 · 双击复位</div>
-<button id="snd" type="button" aria-label="背景音乐开关" aria-pressed="true">♪ 音乐 开</button>
-<audio id="bgm" src="@Url.Content("~/media/bgm.mp4")" loop preload="auto"></audio>
-<div id="load">LOADING</div>
+<button id="snd" type="button" aria-label="关闭背景音乐" aria-pressed="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path class="spk" d="M4 9.6h3.4L12.2 5.2v13.6L7.4 14.4H4z"/>
+    <path class="wave" d="M15.6 8.8a4.6 4.6 0 0 1 0 6.4M18.1 6.3a8.1 8.1 0 0 1 0 11.4"/>
+    <path class="slash" d="M5.2 18.8 18.8 5.2"/>
+  </svg>
+</button>
+<audio id="bgm" src="@Url.Content("~/media/bgm.mp4")" loop preload="auto" playsinline></audio>
+<div id="load" aria-hidden="true"><span class="ring"></span></div>
 
 <script type="importmap">
 {
