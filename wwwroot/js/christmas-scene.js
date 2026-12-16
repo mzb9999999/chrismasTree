@@ -494,6 +494,19 @@ function updateBgmVolume() {
   bgmEl.volume = BGM_VOLUME * e;
 }
 
+// 淡入由独立计时器驱动：标签页被降频、requestAnimationFrame 被节流时依然能完整爬升
+let bgmFadeTimer = 0;
+function runBgmFade() {
+  clearInterval(bgmFadeTimer);
+  bgmFadeTimer = setInterval(() => {
+    updateBgmVolume();
+    if (!bgm.started || bgm.muted || performance.now() - bgm.fadeT0 >= BGM_FADE_MS) {
+      clearInterval(bgmFadeTimer);
+      bgmFadeTimer = 0;
+    }
+  }, 60);
+}
+
 function stopGestureWatch() {
   GESTURES.forEach(t => window.removeEventListener(t, onFirstGesture, true));
 }
@@ -505,7 +518,7 @@ function startBgm() {
   bgmEl.volume = 0;
   const p = bgmEl.play();
   if (p && typeof p.then === 'function') {
-    p.then(() => { bgm.started = true; stopGestureWatch(); })
+    p.then(() => { bgm.started = true; stopGestureWatch(); runBgmFade(); })
       .catch(() => {   // 仍被策略拦截：保留监听，下一次手势再试
         bgm.started = false;
         if (bgmEl.error) markBgmFailed();
@@ -513,6 +526,7 @@ function startBgm() {
   } else {
     bgm.started = true;
     stopGestureWatch();
+    runBgmFade();
   }
 }
 
@@ -527,7 +541,10 @@ function markBgmFailed() {
 
 function setBgmMuted(m) {
   bgm.muted = m;
-  if (!m && bgm.started) bgm.fadeT0 = performance.now();   // 取消静音时再淡入一次，避免音量突变
+  if (!m && bgm.started) {   // 取消静音时再淡入一次，避免音量突变
+    bgm.fadeT0 = performance.now();
+    runBgmFade();
+  }
   try { localStorage.setItem(BGM_STORE_KEY, m ? '1' : '0'); } catch (e) {}
   paintSnd();
 }
