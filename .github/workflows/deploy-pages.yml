@@ -67,8 +67,6 @@ jobs:
 
       - name: 初始化 Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true   # 首次运行自动把 Pages 源切到 GitHub Actions，免去仓库设置里的人工点击
 
       - name: 上传 Pages 产物
         uses: actions/upload-pages-artifact@v3
