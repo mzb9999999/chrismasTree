@@ -466,25 +466,34 @@ const BGM_STORE_KEY = 'xmas-core-scene-bgm-muted';
 
 const bgmEl = document.getElementById('bgm');
 const sndBtn = document.getElementById('snd');
-const bgm = { started: false, failed: false, muted: false, fadeT0: 0 };
+const bgm = { started: false, failed: false, muted: false, silent: false, fadeT0: 0 };
+
+// iOS 等移动端把 HTMLMediaElement.volume 设为只读（赋值无效、恒为 1）：探测一次，
+// 不支持时改用 muted 属性做开关、跳过音量渐变，避免出现“点了没反应”的假象
+const BGM_VOLUME_WRITABLE = (() => {
+  try {
+    const before = bgmEl.volume;
+    bgmEl.volume = 0.5;
+    const writable = Math.abs(bgmEl.volume - 0.5) < 0.01;
+    bgmEl.volume = before;
+    return writable;
+  } catch (e) { return false; }
+})();
 
 try { bgm.muted = localStorage.getItem(BGM_STORE_KEY) === '1'; } catch (e) {}
-bgmEl.volume = 0;   // 初始静音，避免任何情况下以满音量起播
+bgmEl.muted = bgm.muted;
+if (BGM_VOLUME_WRITABLE) bgmEl.volume = 0;   // 支持音量控制的浏览器先以 0 音量起播，再由计时器淡入
 
 function paintSnd() {
-  if (bgm.failed) {
-    sndBtn.textContent = '♪ 无音频';
-    sndBtn.disabled = true;
-    sndBtn.classList.add('off');
-    return;
-  }
-  sndBtn.textContent = bgm.muted ? '♪ 音乐 关' : '♪ 音乐 开';
-  sndBtn.setAttribute('aria-pressed', String(!bgm.muted));
-  sndBtn.classList.toggle('off', bgm.muted);
+  sndBtn.disabled = bgm.failed;
+  sndBtn.classList.toggle('off', bgm.muted || bgm.failed || bgm.silent);
+  sndBtn.setAttribute('aria-pressed', String(bgm.started && !bgm.muted && !bgm.silent));
+  sndBtn.setAttribute('aria-label', bgm.failed ? '背景音乐不可用' : (bgm.muted || bgm.silent ? '开启背景音乐' : '关闭背景音乐'));
 }
 
 // 音量随帧时间平滑爬升；静音时直接压到 0，不中断播放进度
 function updateBgmVolume() {
+  if (!BGM_VOLUME_WRITABLE) return;   // volume 只读的浏览器（iOS）改用 muted 开关
   if (!bgm.started || bgm.muted) {
     if (bgm.muted) bgmEl.volume = 0;
     return;
@@ -511,23 +520,43 @@ function stopGestureWatch() {
   GESTURES.forEach(t => window.removeEventListener(t, onFirstGesture, true));
 }
 
-function startBgm() {
-  if (bgm.failed || bgm.started || bgm.muted) return;
+// auto=true 表示“静音自动播放”：先以 muted 起播，等首次手势再解除静音
+function startBgm(auto) {
+  if (bgm.failed) return;
+  if (bgm.started) {
+    if (bgm.silent && !bgm.muted) unmuteBgm();
+    return;
+  }
   if (bgmEl.error) { markBgmFailed(); return; }   // 音频资源缺失：直接降级，不反复重试
+  const allowSound = !auto && !bgm.muted;
+  bgmEl.muted = !allowSound;
+  if (BGM_VOLUME_WRITABLE && allowSound) bgmEl.volume = 0;
   bgm.fadeT0 = performance.now();
-  bgmEl.volume = 0;
+  const settle = () => {
+    bgm.started = true;
+    bgm.silent = bgmEl.muted;
+    if (!bgm.silent) { stopGestureWatch(); runBgmFade(); }
+    paintSnd();
+  };
   const p = bgmEl.play();
   if (p && typeof p.then === 'function') {
-    p.then(() => { bgm.started = true; stopGestureWatch(); runBgmFade(); })
-      .catch(() => {   // 仍被策略拦截：保留监听，下一次手势再试
-        bgm.started = false;
-        if (bgmEl.error) markBgmFailed();
-      });
+    p.then(settle).catch(() => {   // 仍被策略拦截：保留监听，下一次手势再试
+      bgm.started = false;
+      if (bgmEl.error) markBgmFailed();
+    });
   } else {
-    bgm.started = true;
-    stopGestureWatch();
-    runBgmFade();
+    settle();
   }
+}
+
+// 解除静音必须发生在用户手势的同步调用栈里，移动端才会认定是“用户激活”
+function unmuteBgm() {
+  bgm.silent = false;
+  bgmEl.muted = false;
+  bgm.fadeT0 = performance.now();
+  if (BGM_VOLUME_WRITABLE) bgmEl.volume = 0;
+  runBgmFade();
+  paintSnd();
 }
 
 function markBgmFailed() {
@@ -541,18 +570,21 @@ function markBgmFailed() {
 
 function setBgmMuted(m) {
   bgm.muted = m;
-  if (!m && bgm.started) {   // 取消静音时再淡入一次，避免音量突变
+  bgmEl.muted = m || bgm.silent;
+  if (!m && bgm.started && !bgm.silent) {   // 取消静音时再淡入一次，避免音量突变
     bgm.fadeT0 = performance.now();
+    if (BGM_VOLUME_WRITABLE) bgmEl.volume = 0;
     runBgmFade();
   }
   try { localStorage.setItem(BGM_STORE_KEY, m ? '1' : '0'); } catch (e) {}
   paintSnd();
 }
 
-const GESTURES = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
+// 移动端可用的手势全集：iOS 取 touchstart/touchend，安卓与桌面取 pointerdown/click，滚轮与键盘兜底
+const GESTURES = ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown', 'wheel', 'scroll'];
 function onFirstGesture(e) {
   if (e && e.target && e.target.closest && e.target.closest('#snd')) return;   // 开关按钮自身处理
-  startBgm();
+  startBgm(false);
 }
 
 bgmEl.addEventListener('error', markBgmFailed);
@@ -560,27 +592,34 @@ bgmEl.addEventListener('error', markBgmFailed);
 sndBtn.addEventListener('click', () => {
   if (bgm.failed) return;
   if (bgmEl.error) { markBgmFailed(); return; }
-  if (bgm.muted) {
-    setBgmMuted(false);
-    startBgm();
-  } else if (!bgm.started) {
-    startBgm();     // 尚未播放时，按按钮等同“开始播放”
-  } else {
-    setBgmMuted(true);
-  }
+  if (!bgm.started) { setBgmMuted(false); startBgm(false); return; }   // 尚未播放：按一下即开始播放
+  if (bgm.silent) { setBgmMuted(false); unmuteBgm(); return; }         // 静音起播中：按一下放开声音
+  setBgmMuted(!bgm.muted);
 });
 
 // 标签页切到后台时暂停，回来后接着放，避免长时间后台占用
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     bgmEl.pause();
-  } else if (bgm.started && !bgm.muted) {
+  } else if (bgm.started && !bgm.muted && bgmEl.paused) {
     bgmEl.play().catch(() => {});
   }
 });
 
 paintSnd();
 GESTURES.forEach(t => window.addEventListener(t, onFirstGesture, { capture: true, passive: true }));
+
+// 移动端规范允许“静音自动播放”：页面加载即用 muted 起播，用户首次触摸/点击后再解除静音，
+// 这样既不会触发自动播放拦截，也不会出现“必须再点一次才有音乐”的断档
+startBgm(true);
+
+// 微信内置浏览器（X5 内核）需要 WeixinJSBridgeReady 才被允许自动播放
+document.addEventListener('WeixinJSBridgeReady', () => startBgm(true), false);
+try {
+  if (window.WeixinJSBridge && typeof window.WeixinJSBridge.invoke === 'function') {
+    window.WeixinJSBridge.invoke('getNetworkType', {}, () => startBgm(true));
+  }
+} catch (e) {}
 
 const loader = new GLTFLoader();
 const nodes = {};
@@ -735,24 +774,6 @@ function relax(items) {
   }
 }
 
-function renderMeta() {
-  let tri = 0;
-  root.traverse(n => {
-    if (!n.isMesh || !n.geometry || !n.visible) return;
-    const g = n.geometry;
-    tri += Math.floor((g.index ? g.index.count : g.attributes.position.count) / 3);
-  });
-  const kept = giftCount + 2;
-  const keptEl = document.getElementById('kept');
-  const giftEl = document.getElementById('giftCount');
-  if (keptEl) keptEl.textContent = kept;
-  if (giftEl) giftEl.textContent = giftCount;
-  document.getElementById('hint').textContent =
-    '保留 ' + kept + ' 件（礼盒 ' + giftCount + ' 个）· 礼结 -' +
-    Math.round((1 - BOW_SHRINK) * 100) + '% · 最小净距 ' + minGiftGap.toFixed(2) +
-    ' m · 共 ' + tri.toLocaleString() + ' 面 · 树顶星光点亮 · 点击五角星放烟花';
-}
-
 function frameAll() {
   const box = new THREE.Box3().setFromObject(root);   // 含程序化生成的礼盒
   const size = box.getSize(new THREE.Vector3());
@@ -777,18 +798,15 @@ function frameAll() {
 }
 
 function loadAll() {
-  loadEl.textContent = 'LOADING';
   loadEl.className = '';
   Promise.all(PARTS.map(loadOne)).then(() => {
     layoutGifts();
     frameAll();
-    renderMeta();
     loadEl.classList.add('hide');
     starTip.t0 = performance.now() + 260;   // 待遮罩淡出后再从暗到亮
   }).catch(err => {
     console.error(err);
     loadEl.className = 'err';
-    loadEl.textContent = '素材加载失败，请检查网络后刷新页面';
   });
 }
 
