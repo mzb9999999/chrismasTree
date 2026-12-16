@@ -587,7 +587,19 @@ function onFirstGesture(e) {
   startBgm(false);
 }
 
-bgmEl.addEventListener('error', markBgmFailed);
+// CDN 节点若返回跳转或失败，自动回退到与页面同源的音频副本，避免整段静音
+let bgmFallbackTried = false;
+bgmEl.addEventListener('error', () => {
+  const src = bgmEl.currentSrc || bgmEl.src || '';
+  if (!bgmFallbackTried && src.indexOf('jsdelivr') !== -1) {
+    bgmFallbackTried = true;
+    bgmEl.src = 'media/bgm.mp4';
+    bgmEl.load();
+    startBgm(false);
+    return;
+  }
+  markBgmFailed();
+});
 
 sndBtn.addEventListener('click', () => {
   if (bgm.failed) return;
