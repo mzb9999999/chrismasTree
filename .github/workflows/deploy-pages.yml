@@ -61,8 +61,9 @@ jobs:
           sed -i -e 's|"/css/|"css/|g' -e 's|"/js/|"js/|g' -e 's|"/media/|"media/|g' _site/index.html
 
           # Pages 对大文件限速（实测约 2 KB/s），音频改由 jsDelivr 的 gcore 节点拉取；
-          # 官方 cdn 节点对未缓存文件会 301 到 raw.githubusercontent.com（部分网络不可达），故不用它
-          sed -i "s|src=\"media/bgm.mp4\"|src=\"https://gcore.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/wwwroot/media/bgm.mp4\"|" _site/index.html
+          # 官方 cdn 节点对未缓存文件会 301 到 raw.githubusercontent.com（部分网络不可达），故不用它。
+          # 用本次提交的 SHA 固定版本，避免 @main 上的旧缓存继续返回未压缩的文件
+          sed -i "s|src=\"media/bgm.mp4\"|src=\"https://gcore.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_SHA}/wwwroot/media/bgm.mp4\"|" _site/index.html
           grep -q 'gcore.jsdelivr.net' _site/index.html
 
           test -s _site/index.html
