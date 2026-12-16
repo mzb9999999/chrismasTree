@@ -1,0 +1,88 @@
+name: Deploy to GitHub Pages
+
+# 触发条件：main / master 任意分支推送，或手动触发
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+# Pages 发布所需权限（OIDC 令牌 + 写入 Pages）
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只跑一条发布流水线，新的提交会取消排队中的旧任务
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 构建并打包静态产物
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 编译并打包（dotnet publish）
+        run: dotnet publish chrismasTree.csproj -c Release -o publish
+
+      - name: 预渲染首页并整理静态输出目录
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+
+          # 启动发布产物，把首页渲染成静态 index.html（页面无服务端数据，渲染结果即最终页面）
+          ASPNETCORE_URLS=http://127.0.0.1:5080 ASPNETCORE_ENVIRONMENT=Production \
+            dotnet publish/chrismasTree.dll &
+          APP_PID=$!
+
+          ok=0
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5080/ -o _site/index.html; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$APP_PID" || true
+          wait "$APP_PID" 2>/dev/null || true
+          if [ "$ok" -ne 1 ]; then echo "首页预渲染失败" >&2; exit 1; fi
+
+          # 拷贝静态资源；lib/ 是模板自带但本页面未使用的 bootstrap/jquery，不发布
+          cp -R publish/wwwroot/. _site/
+          rm -rf _site/lib
+
+          # 项目级 Pages 的访问路径形如 /<repo>/，把根绝对路径改成相对路径以适配子路径
+          sed -i -e 's|"/css/|"css/|g' -e 's|"/js/|"js/|g' -e 's|"/media/|"media/|g' _site/index.html
+
+          test -s _site/index.html
+          grep -q 'id="scene"' _site/index.html
+          echo "产物文件："
+          find _site -type f | sort
+
+      - name: 初始化 Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true   # 首次运行自动把 Pages 源切到 GitHub Actions，免去仓库设置里的人工点击
+
+      - name: 上传 Pages 产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: 发布到 GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署
+        id: deployment
+        uses: actions/deploy-pages@v4

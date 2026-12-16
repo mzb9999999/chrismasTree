@@ -1,0 +1,52 @@
+@page
+@model IndexModel
+@{
+    Layout = null;
+    ViewData["Title"] = "圣诞核心元素 · 合成预览";
+}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1320">
+<title>@ViewData["Title"]</title>
+<link rel="stylesheet" href="~/css/christmas-scene.css" asp-append-version="true">
+</head>
+<body>
+<canvas id="stars"></canvas>
+<canvas id="scene"></canvas>
+<canvas id="fx"></canvas>
+<div id="head">
+  <h1>圣诞核心元素 · 合成预览</h1>
+  <p>7 个礼盒两排错落陈列于正前方 · 全部独立落地不堆叠</p>
+</div>
+<div id="panel">
+  <h2>保留元素（<span id="kept">—</span> 件）</h2>
+  <div>主体树 <b>星光圣诞树</b> ×1</div>
+  <div>雪人 <b>围巾雪人</b> ×1</div>
+  <div>礼盒 <b>方形丝带</b> ×3</div>
+  <div>礼盒 <b>圆帽盒</b> ×2</div>
+  <div>礼盒 <b>高身</b> ×2</div>
+  <div style="color:#7d8ea6">礼盒合计 <span id="giftCount">—</span> 个 · 均独立摆放</div>
+  <h2>已移除（23 件）</h2>
+  <div class="gone">木屋 · 摊位 · 灯串 · 街道</div>
+  <div class="gone">雪橇 · 驯鹿 · 栅栏 · 长椅</div>
+  <div class="gone">冷杉 · 拐杖糖 · 铃铛 · 袜子</div>
+</div>
+<div id="hint">拖拽旋转 · 滚轮缩放 · 双击复位</div>
+<button id="snd" type="button" aria-label="背景音乐开关" aria-pressed="true">♪ 音乐 开</button>
+<audio id="bgm" src="@Url.Content("~/media/bgm.mp4")" loop preload="auto"></audio>
+<div id="load">LOADING</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="~/js/christmas-scene.js" asp-append-version="true"></script>
+</body>
+</html>
